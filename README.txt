@@ -1,46 +1,225 @@
-CSCI 473 - 2D Thermal Diffusion 9-Point Stencil
-Team: Andrew E. Morgan, Byron
+================================================================================
 
-Build:
+CSCI 473 - Parallel & Distributed Computing
+
+Project: Parallel 2D Thermal Stencil Diffusion
+
+Authors: Andrew & Byron
+
+Institution: Coastal Carolina University (Fall 2026)
+
+================================================================================
+
+
+
+1. OVERVIEW
+
+--------------------------------------------------------------------------------
+
+This project implements and benchmarks a 2D thermal diffusion solver using a
+
+9-point equal-weight finite-difference stencil with fixed Dirichlet boundary
+
+conditions and double buffering. Five implementations are provided and verified
+
+for bit-exact numerical agreement against the serial baseline:
+
+
+
+  - stencil-2d         : Single-threaded C baseline
+
+  - stencil-2d-pth     : Shared-memory POSIX Threads (Pthreads)
+
+  - stencil-2d-omp     : Shared-memory OpenMP parallel loops
+
+  - stencil-2d-mpi     : Distributed-memory MPI with 1D row decomposition
+
+  - stencil-2d-hybrid  : Hybrid MPI + OpenMP two-level parallelism
+
+
+
+Helper utilities and Python scripts are included for grid generation, ASCII
+
+inspection, correctness verification, automated benchmarking, plotting, and
+
+heatmap animation.
+
+
+
+2. DIRECTORY STRUCTURE
+
+--------------------------------------------------------------------------------
+
+csci473-thermal-stencil-2d/
+
+├── code/
+
+│   ├── Makefile                 # Builds all C/MPI/OpenMP/Pthreads binaries
+
+│   ├── utilities.h              # Macros (BLOCK_LOW, IDX) and function decls
+
+│   ├── utilities.c              # Binary grid I/O, timers, CLI arg parsing
+
+│   ├── make-2d.c                # Generates initial binary grid (.dat)
+
+│   ├── print-2d.c               # Prints binary grid values to stdout
+
+│   ├── stencil-2d.c             # Serial 9-point stencil implementation
+
+│   ├── stencil-2d-pth.c         # Pthreads implementation
+
+│   ├── stencil-2d-omp.c         # OpenMP implementation
+
+│   ├── stencil-2d-mpi.c         # MPI implementation
+
+│   ├── stencil-2d-hybrid.c      # Hybrid MPI + OpenMP implementation
+
+│   ├── check_correctness.py     # Cell-by-cell comparison against serial
+
+│   ├── smoke_test.py            # Fast automated test suite (5x5 & 16x16)
+
+│   ├── benchmark.py             # Full parameter sweep & timing harness
+
+│   ├── plot_results.py          # Generates charts & summary CSVs from data
+
+│   └── animate_heatmap.py       # Creates animated GIF heatmaps from .dat
+
+├── data/                        # Benchmark CSV outputs and GIF animations
+
+└── plots/                       # Generated performance plots and summaries
+
+
+
+3. BUILD INSTRUCTIONS
+
+--------------------------------------------------------------------------------
+
+Prerequisites:
+
+  - GCC with C99, Pthreads, and OpenMP support
+
+  - OpenMPI or MPICH (mpicc, mpirun / mpiexec)
+
+  - Python 3 with numpy, pandas, matplotlib, and pillow
+
+
+
+To compile all executables from the code/ directory:
+
   cd code
-  make
 
-Clean:
-  cd code
-  make clean
-
-Run Serial Baseline:
-  ./make-2d 16 16 ../data/init_16x16.dat
-  ./stencil-2d -t 25 -i ../data/init_16x16.dat -o ../data/out_16x16.dat -v 1
-  ./print-2d ../data/out_16x16.dat
+  make clean && make
 
 
-make-2d.c (make-2d): Generates initial binary .dat grids with fixed left/right heat walls (1.0) and 0.0 top/bottom/interior values for any specified row and column dimensions.
 
-print-2d.c (print-2d): Reads a binary .dat grid file and prints its formatted temperature values to the terminal so you can inspect initial or output grids.
+Compiler flags used:
 
-stencil-2d.c (stencil-2d): Runs the single-threaded serial 9-point stencil heat diffusion simulation for a given number of iterations while preserving fixed boundaries and supporting -v 0/1/2 output modes.
+  -O2 -g -Wall -Wextra -Wstrict-prototypes -std=gnu99 (-pthread, -fopenmp, -lm)
 
-stencil-2d-pth.c (stencil-2d-pth): Implements the shared-memory Pthreads version (-p <threads>), partitioning interior rows with BLOCK_LOW and synchronizing iterations using a pthread_barrier_t.
 
-stencil-2d-omp.c (stencil-2d-omp): Implements the shared-memory OpenMP version (-p <threads> or OMP_NUM_THREADS), parallelizing interior row updates across threads with double buffering.
 
-stencil-2d-mpi.c (stencil-2d-mpi): Implements the distributed-memory MPI version (mpirun -np <ranks>), scattering interior rows across ranks, exchanging top/bottom ghost rows via MPI_Sendrecv, and gathering results back to rank 0.
+4. USAGE EXAMPLES
 
-stencil-2d-hybrid.c (stencil-2d-hybrid): Combines MPI ranks with OpenMP threads (-p <threads>) to compute row blocks across ranks and thread loops locally within each rank.
+--------------------------------------------------------------------------------
 
-utilities.h & utilities.c: Provide shared CLI argument parsing, binary .dat grid file read/write helpers, grid memory allocation/freeing, wall-clock timing helpers, formatted grid printing, and IDX / BLOCK_LOW macros.
+A. Generate an Initial Grid (Left/Right walls = 1.0, Top/Bottom/Interior = 0.0):
 
-Makefile: Builds all seven C executables (print-2d, make-2d, stencil-2d, stencil-2d-pth, stencil-2d-omp, stencil-2d-mpi, stencil-2d-hybrid) and cleans build artifacts via make clean.
+  ./make-2d 2048 2048 grid_2048.dat
 
-check_correctness.py: Compares a candidate .dat output against a reference .dat file to verify matching grid dimensions, exact boundary values, and max absolute difference within tolerance (default 1e-9).
 
-smoke_test.py: Runs quick automated correctness checks on small grids (5x5 and 16x16) comparing parallel outputs against the serial baseline.
 
-benchmark.py: Runs repeated timed benchmarks across grid sizes and worker configurations, checks correctness against serial as it runs, and writes T_total, T_computation, and T_other to CSV.
+B. Run the Solvers (t = 2000 iterations, verbosity = 1 for timing breakdown):
 
-plot_results.py: Reads the benchmark CSV to generate overhead breakdown charts, speedup charts, efficiency charts, runtime-vs-size plots, and grid heatmaps.
+  # Serial
 
-data/: Holds binary .dat input/output grids and benchmark CSV output (ignored by Git).
+  ./stencil-2d -t 2000 -i grid_2048.dat -o out_serial.dat -v 1
 
-presentation/: Stores the 10-minute presentation slides (PDF) and demo materials for submission.
+
+
+  # Pthreads (8 threads)
+
+  ./stencil-2d-pth -t 2000 -p 8 -i grid_2048.dat -o out_pth.dat -v 1
+
+
+
+  # OpenMP (8 threads)
+
+  OMP_NUM_THREADS=8 ./stencil-2d-omp -t 2000 -p 8 -i grid_2048.dat -o out_omp.dat -v 1
+
+
+
+  # MPI (8 processes)
+
+  mpirun -np 8 ./stencil-2d-mpi -t 2000 -i grid_2048.dat -o out_mpi.dat -v 1
+
+
+
+  # Hybrid MPI + OpenMP (4 MPI ranks x 2 OpenMP threads = 8 workers)
+
+  mpirun -np 4 ./stencil-2d-hybrid -t 2000 -p 2 -i grid_2048.dat -o out_hybrid.dat -v 1
+
+
+
+C. Verify Numerical Correctness:
+
+  python3 check_correctness.py out_serial.dat out_mpi.dat --tolerance 1e-9
+
+
+
+D. Run Automated Smoke Tests & Full Benchmarks:
+
+  python3 smoke_test.py
+
+  python3 benchmark.py --iterations 2000 --repeats 3 --sizes 512 1024 2048 --out ../data/benchmarks.csv
+
+
+
+E. Generate Plots & Heatmap Animations:
+
+  python3 plot_results.py ../data/benchmarks.csv --out ../plots
+
+  python3 animate_heatmap.py out_serial.dat --out ../data/diffusion.gif --fps 6
+
+
+
+5. BINARY FILE FORMAT (.dat)
+
+--------------------------------------------------------------------------------
+
+All grid files use a compact binary layout:
+
+  - Bytes 0..3 : 32-bit signed integer `rows`
+
+  - Bytes 4..7 : 32-bit signed integer `cols`
+
+  - Bytes 8..N : `rows * cols` IEEE-754 double-precision (64-bit) floats in
+
+                 row-major order.
+
+
+
+6. KEY BENCHMARK SUMMARY (t = 2,000 ITERATIONS, MEAN OF 3 TRIALS)
+
+--------------------------------------------------------------------------------
+
+All 207 benchmark trials passed verification with max_abs_difference = 0.0.
+
+
+
+  Grid Size   Best Configuration    T_total (s)   Serial (s)   Speedup   Efficiency
+
+  ---------------------------------------------------------------------------------
+
+  512x512     OpenMP (1x8)             0.28         1.18        4.24x      53.0%
+
+  1024x1024   MPI (8x1)                0.71         4.50        6.34x      79.3%
+
+  2048x2048   MPI (8x1)                2.98        17.98        6.03x      75.4%
+
+  2048x2048   Hybrid (4x2)             3.59        17.98        5.01x      62.6%
+
+  2048x2048   Pthreads (1x8)           3.67        17.98        4.90x      61.2%
+
+  2048x2048   OpenMP (1x8)             3.72        17.98        4.83x      60.4%
+
+================================================================================
